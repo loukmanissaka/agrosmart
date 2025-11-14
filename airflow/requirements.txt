@@ -1,0 +1,8 @@
+apache-airflow==2.7.0
+SQLAlchemy<2.0,>=1.4
+pydantic<2.0,>=1.10
+shapely<2.0
+email-validator<2,>=1.0.5
+geoalchemy2==0.14.2
+psycopg2-binary==2.9.9
+requests==2.31.0
