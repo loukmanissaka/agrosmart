@@ -6,8 +6,8 @@ Plateforme intelligente de gestion et d'analyse de données agricoles pour l'Afr
 
 ```bash
 # 1. Cloner le projet
-git clone https://github.com/votre-org/agrismart-africa.git
-cd agrismart-africa
+git clone https://github.com/votre-org/agrosmart.git
+cd agrosmart
 
 # 2. Installer et démarrer
 make install
