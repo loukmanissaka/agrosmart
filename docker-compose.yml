@@ -1,0 +1,193 @@
+version: '3.8'
+
+services:
+  # ==================== POSTGRESQL avec PostGIS ====================
+  postgres:
+    image: postgis/postgis:15-3.3
+    container_name: agrismart_postgres
+    environment:
+      POSTGRES_DB: agrismart_db
+      POSTGRES_USER: agrismart_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker-entrypoint-initdb.d:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    networks:
+      - agrismart_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agrismart_user -d agrismart_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ==================== REDIS ====================
+  redis:
+    image: redis:7-alpine
+    container_name: agrismart_redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    networks:
+      - agrismart_network
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ==================== API Backend FastAPI ====================
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: agrismart_api
+    environment:
+      DATABASE_URL: postgresql://agrismart_user:${POSTGRES_PASSWORD:-changeme}@postgres:5432/agrismart_db
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-your-secret-key-change-in-production}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      PYTHONPATH: /app
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy  
+    networks:
+      - agrismart_network
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+    command: >
+      bash -c "
+        echo '🔄 Vérification de la base de données...' &&
+        python init_db.py || echo '⚠️  Init DB a échoué, mais on continue...' &&
+        echo '🚀 Démarrage de l'\''API...' &&
+        uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+      "
+    restart: unless-stopped
+
+  # ==================== Worker Celery ====================
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    container_name: agrismart_worker
+    environment:
+      DATABASE_URL: postgresql://agrismart_user:${POSTGRES_PASSWORD:-changeme}@postgres:5432/agrismart_db
+      REDIS_URL: redis://redis:6379/0
+      PYTHONPATH: /app
+    depends_on:
+      - api
+      - redis
+    networks:
+      - agrismart_network
+    volumes:
+      - ./backend:/app
+      - ./data:/app/data
+    command: celery -A celery_app worker --loglevel=info
+    restart: unless-stopped
+
+  # ==================== Airflow Webserver & Scheduler ====================
+  airflow:
+    image: apache/airflow:2.7.0
+    container_name: agrismart_airflow
+    user: "${AIRFLOW_UID:-50000}:0"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql://agrismart_user:${POSTGRES_PASSWORD:-changeme}@postgres:5432/airflow_db
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-GPnmzcMXV4kMSxbGSg3k0lkzkCzCr5NMJTknqfOqTb8=}
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+      AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-changeme}
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
+      
+      OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-369e14aa9e46f3947171c435a30d8837}
+      API_BASE_URL: http://api:8000
+      
+      _AIRFLOW_DB_UPGRADE: 'true'
+      _AIRFLOW_WWW_USER_CREATE: 'true'
+      _AIRFLOW_WWW_USER_USERNAME: ${AIRFLOW_USERNAME:-admin}
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_PASSWORD:-admin123}
+      
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow/plugins:/opt/airflow/plugins
+      - ./data:/opt/airflow/data
+      - ./airflow/requirements.txt:/requirements.txt
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - agrismart_network
+    command: >
+      bash -c "
+        if [ -f /requirements.txt ]; then
+          pip install --no-cache-dir -r /requirements.txt
+        fi
+        
+        airflow db check-migrations
+        
+        airflow users create \
+          --username $${_AIRFLOW_WWW_USER_USERNAME} \
+          --firstname Admin \
+          --lastname User \
+          --role Admin \
+          --email admin@agrismart.sn \
+          --password $${_AIRFLOW_WWW_USER_PASSWORD} 2>/dev/null || true
+        
+        airflow webserver --port 8080 &
+        airflow scheduler
+      "
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "[ -f /opt/airflow/airflow-webserver.pid ]"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ==================== Nginx Reverse Proxy ====================
+  nginx:
+    image: nginx:alpine
+    container_name: agrismart_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro  # ← Utiliser la config principale
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./frontend/dist:/usr/share/nginx/html:ro  # ← Les fichiers React build
+    depends_on:
+      - api
+      - airflow
+    networks:
+      - agrismart_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  agrismart_network:
+    driver: bridge
