@@ -1,13 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
+import L from "leaflet";
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
 
-// Composant Carte
+// Fix Leaflet icons
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+});
+
+// ==================== COMPOSANT CARTE ====================
 function Map({ pois }) {
   return (
     <div style={{ height: '400px', width: '100%', borderRadius: '8px', overflow: 'hidden' }}>
       <MapContainer
-        center={[14.7167, -17.4677]} // Dakar, Sénégal
+        center={[14.7167, -17.4677]} 
         zoom={8}
         style={{ height: '100%', width: '100%' }}
       >
@@ -28,7 +40,7 @@ function Map({ pois }) {
   );
 }
 
-// Composant Carte de Statistique
+// ==================== STAT CARD ====================
 function StatCard({ title, value, unit, icon, trend, color }) {
   return (
     <div style={{
@@ -44,7 +56,7 @@ function StatCard({ title, value, unit, icon, trend, color }) {
           <h2 style={{ fontSize: '32px', margin: '0', color: '#1a1a1a' }}>
             {value} <span style={{ fontSize: '16px', color: '#666' }}>{unit}</span>
           </h2>
-          {trend && (
+          {trend !== undefined && (
             <p style={{ 
               fontSize: '12px', 
               margin: '8px 0 0 0',
@@ -60,7 +72,34 @@ function StatCard({ title, value, unit, icon, trend, color }) {
   );
 }
 
-// Composant Principal Dashboard
+// ==================== FETCH METEO ====================
+const fetchWeather = async (lat = 14.7167, lon = -17.4677) => {
+  try {
+    const apiKey =
+      import.meta.env.VITE_OPENWEATHER_API_KEY ||
+      process.env.REACT_APP_OPENWEATHER_API_KEY;
+
+    const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&lang=fr&appid=${apiKey}`;
+
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Erreur API météo");
+
+    const data = await response.json();
+
+    return {
+      temperature: Math.round(data.main.temp),
+      humidity: data.main.humidity,
+      rainfall: data.rain?.["1h"] || 0,
+      description: data.weather[0].description,
+      icon: data.weather[0].icon
+    };
+  } catch (error) {
+    console.error("Erreur météo:", error);
+    return null;
+  }
+};
+
+// ==================== DASHBOARD ====================
 export default function Dashboard() {
   const [stats, setStats] = useState({
     total_pois: 0,
@@ -72,7 +111,7 @@ export default function Dashboard() {
   const [weatherData, setWeatherData] = useState(null);
 
   useEffect(() => {
-    // Charger les statistiques
+    // Charger stats
     fetch('/api/pois/stats')
       .then(res => res.json())
       .then(data => {
@@ -84,18 +123,26 @@ export default function Dashboard() {
         setLoading(false);
       });
 
-    // Charger les POIs pour la carte
+    // Charger POIs
     fetch('/api/pois?limit=100')
       .then(res => res.json())
       .then(data => setPois(data))
       .catch(err => console.error('Erreur chargement POIs:', err));
 
-    // Charger données météo (exemple)
-    setWeatherData({
-      temperature: 28,
-      humidity: 65,
-      rainfall: 2.5
+    // Charger météo dynamique
+    fetchWeather().then(data => {
+      if (data) setWeatherData(data);
     });
+
+    // Rafraîchissement toutes les 60 secondes
+    const interval = setInterval(() => {
+      fetchWeather().then(data => {
+        if (data) setWeatherData(data);
+      });
+    }, 60000);
+
+    return () => clearInterval(interval);
+
   }, []);
 
   if (loading) {
@@ -111,7 +158,8 @@ export default function Dashboard() {
 
   return (
     <div style={{ minHeight: '100vh', background: '#f5f5f5' }}>
-      {/* Header */}
+      
+      {/* HEADER */}
       <header style={{
         background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
         color: 'white',
@@ -128,10 +176,10 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Contenu Principal */}
+      {/* MAIN CONTENT */}
       <main style={{ maxWidth: '1400px', margin: '0 auto', padding: '32px' }}>
         
-        {/* Statistiques Principales */}
+        {/* STATISTIQUES PRINCIPALES */}
         <section style={{ marginBottom: '32px' }}>
           <h2 style={{ fontSize: '24px', marginBottom: '16px' }}>📊 Vue d'ensemble</h2>
           <div style={{
@@ -139,6 +187,7 @@ export default function Dashboard() {
             gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
             gap: '20px'
           }}>
+
             <StatCard
               title="Total Exploitations"
               value={stats.total_pois}
@@ -146,21 +195,32 @@ export default function Dashboard() {
               trend={12}
               color="#22c55e"
             />
+
             <StatCard
               title="Production Totale"
-              value={stats.total_production_tonnes.toFixed(1)}
+              value={stats.total_production_tonnes?.toFixed(1) || 0}
               unit="tonnes"
               icon="🌾"
               trend={8}
               color="#3b82f6"
             />
+
             <StatCard
               title="Température"
               value={weatherData?.temperature || '--'}
               unit="°C"
-              icon="🌡️"
+              icon={
+                weatherData?.icon ? (
+                  <img
+                    src={`https://openweathermap.org/img/wn/${weatherData.icon}.png`}
+                    alt=""
+                    style={{ width: 40, height: 40 }}
+                  />
+                ) : "🌡️"
+              }
               color="#f59e0b"
             />
+
             <StatCard
               title="Humidité"
               value={weatherData?.humidity || '--'}
@@ -168,10 +228,11 @@ export default function Dashboard() {
               icon="💧"
               color="#06b6d4"
             />
+
           </div>
         </section>
 
-        {/* Carte Interactive */}
+        {/* MAP */}
         <section style={{ marginBottom: '32px' }}>
           <h2 style={{ fontSize: '24px', marginBottom: '16px' }}>🗺️ Carte des Exploitations</h2>
           <div style={{
@@ -184,7 +245,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Répartition par Type */}
+        {/* REPARTITION PAR TYPE */}
         <section style={{ marginBottom: '32px' }}>
           <h2 style={{ fontSize: '24px', marginBottom: '16px' }}>📈 Répartition par Type</h2>
           <div style={{
@@ -193,8 +254,12 @@ export default function Dashboard() {
             borderRadius: '12px',
             boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
           }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
-              {Object.entries(stats.by_type).map(([type, count]) => (
+            <div style={{ 
+              display: 'grid', 
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', 
+              gap: '16px' 
+            }}>
+              {Object.entries(stats.by_type || {}).map(([type, count]) => (
                 <div key={type} style={{
                   padding: '16px',
                   background: '#f9fafb',
@@ -209,7 +274,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        {/* Alertes & Notifications */}
+        {/* ALERTES */}
         <section>
           <h2 style={{ fontSize: '24px', marginBottom: '16px' }}>🔔 Alertes Récentes</h2>
           <div style={{
@@ -243,16 +308,16 @@ export default function Dashboard() {
   );
 }
 
-// Composant Alerte
+// ==================== ALERT BOX ====================
 function Alert({ type, message, time }) {
   const colors = {
     info: { bg: '#dbeafe', border: '#3b82f6', icon: 'ℹ️' },
     warning: { bg: '#fef3c7', border: '#f59e0b', icon: '⚠️' },
     success: { bg: '#dcfce7', border: '#22c55e', icon: '✅' }
   };
-  
+
   const style = colors[type] || colors.info;
-  
+
   return (
     <div style={{
       padding: '16px',
@@ -260,13 +325,11 @@ function Alert({ type, message, time }) {
       borderLeft: `4px solid ${style.border}`,
       borderRadius: '8px'
     }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start' }}>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'start' }}>
-          <span style={{ fontSize: '20px' }}>{style.icon}</span>
-          <div>
-            <p style={{ margin: 0, fontWeight: '500' }}>{message}</p>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#666' }}>{time}</p>
-          </div>
+      <div style={{ display: 'flex', gap: '12px' }}>
+        <span style={{ fontSize: '20px' }}>{style.icon}</span>
+        <div>
+          <p style={{ margin: 0, fontWeight: '500' }}>{message}</p>
+          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#666' }}>{time}</p>
         </div>
       </div>
     </div>
