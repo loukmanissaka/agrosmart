@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 const apiClient = axios.create({
-  baseURL: window.location.origin,
+  baseURL: import.meta.env.VITE_API_URL,
   timeout: 30000,
 })
 
