@@ -20,7 +20,6 @@ services:
     healthCheckPath: /api/health
     ports:
       - 8000
-
   # Frontend Static Site
   - type: web
     name: agrismart-frontend
@@ -28,7 +27,7 @@ services:
     buildCommand: cd frontend && npm install && npm run build
     staticPublishPath: frontend/dist
     routes:
-      - type: rewrite
+      - type: rewritea
         source: /*
         destination: /index.html
     envVars:
