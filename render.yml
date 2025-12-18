@@ -4,7 +4,8 @@ services:
     name: agrismart-api
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: .
+    dockerContext: ./backend
+    plan: free
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -12,9 +13,13 @@ services:
           property: connectionString
       - key: SECRET_KEY
         generateValue: true
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: 30
     healthCheckPath: /api/health
 
-  # Frontend (Static Site sur Render)
+  # Frontend Static Site
   - type: web
     name: agrismart-frontend
     runtime: static
