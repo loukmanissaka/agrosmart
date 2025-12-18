@@ -18,7 +18,7 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 30
     healthCheckPath: /api/health
-    port:
+    ports:
       - 8000
 
   # Frontend Static Site
