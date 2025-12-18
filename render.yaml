@@ -1,10 +1,9 @@
 services:
-  # Backend API
   - type: web
     name: agrismart-api
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: .
+    dockerContext: ./backend  # ← Important !
     plan: free
     envVars:
       - key: DATABASE_URL
@@ -17,9 +16,9 @@ services:
         value: HS256
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 30
-    healthCheckPath: /api/health
-    
-  # Frontend Static Site
+    # Supprimer healthCheckPath pour l'instant
+    # healthCheckPath: /api/health
+
   - type: web
     name: agrismart-frontend
     runtime: static
