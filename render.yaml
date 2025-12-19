@@ -30,7 +30,7 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        value: https://agrismart-api.onrender.com
+        value: https://agrismart-api-2iff.onrender.com
 
 databases:
   - name: agrismart-db
