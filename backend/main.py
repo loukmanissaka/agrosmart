@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from setup import router as setup_router
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
@@ -63,6 +64,7 @@ app.include_router(weather.router, prefix="/api/weather", tags=["weather"])
 app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
 app.include_router(routes_api.router, prefix="/api/routes", tags=["routes"])
 app.include_router(data_ingestion.router, tags=["data-ingestion"])
+app.include_router(setup_router, tags=["setup"])
 
 # Route racine
 @app.get("/")
