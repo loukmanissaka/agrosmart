@@ -19,7 +19,13 @@ app = FastAPI(
 # Configuration CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # En production, spécifiez les domaines autorisés
+    allow_origins=[
+        "https://agrismart-frontend-r511.onrender.com",
+        "http://localhost:5173",
+        "http://localhost:80",
+        "http://localhost:5173",
+        "http://localhost:3000",
+        ],  # En production, spécifiez les domaines autorisés
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
