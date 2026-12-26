@@ -53,3 +53,9 @@ yarn-error.log
 .pytest_cache/
 htmlcov/
 .coverage
+
+# Airflow (logs générés)
+airflow/logs/
+
+# Jetons et secrets locaux
+token.sh
